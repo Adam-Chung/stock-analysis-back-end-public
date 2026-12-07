@@ -4,6 +4,8 @@ import com.adamchung.stockanalysis.groq.config.GroqProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -24,16 +26,31 @@ public class GroqClient {
     private static final Logger log = LoggerFactory.getLogger(GroqClient.class);
     private static final String MODEL_NOT_FOUND = "model_not_found";
     private static final int MAX_COMPLETION_TOKENS = 1024;
+    static final String SYSTEM_PROMPT =
+            "你是台灣股票研究助理。必須遵守使用者提供的資料邊界與輸出格式。";
 
     private final RestClient restClient;
     private final GroqProperties properties;
+    private final AiModelClient modelClient;
     private final AtomicReference<String> preferredModel = new AtomicReference<>();
 
-    public GroqClient(
-            @Qualifier("groqRestClient") RestClient restClient,
-            GroqProperties properties) {
+    /** 預設使用原有 transport；有啟用實驗 bean 才改用 Spring AI。 */
+    @Autowired
+    public GroqClient(@Qualifier("groqRestClient") RestClient restClient,
+            GroqProperties properties, ObjectProvider<AiModelClient> experiment) {
+        this(restClient, properties, experiment.getIfAvailable());
+    }
+
+    /** 建立使用原有 transport 的 client，供既有 HTTP 合約測試使用。 */
+    public GroqClient(RestClient restClient, GroqProperties properties) {
+        this(restClient, properties, (AiModelClient) null);
+    }
+
+    /** 組裝共用 fallback 流程與選定的單次模型呼叫。 */
+    GroqClient(RestClient restClient, GroqProperties properties, AiModelClient experiment) {
         this.restClient = restClient;
         this.properties = properties;
+        this.modelClient = experiment == null ? this::generateWithModel : experiment;
     }
 
     /**
@@ -52,7 +69,7 @@ public class GroqClient {
 
         for (String model : models) {
             try {
-                GeneratedSuggestion suggestion = generateWithModel(prompt, model);
+                GeneratedSuggestion suggestion = modelClient.generate(prompt, model);
                 preferredModel.set(model);
                 return suggestion;
             } catch (RestClientResponseException exception) {
@@ -102,9 +119,7 @@ public class GroqClient {
         ChatCompletionRequest request = new ChatCompletionRequest(
                 model,
                 List.of(
-                        new Message(
-                                "system",
-                                "你是台灣股票研究助理。必須遵守使用者提供的資料邊界與輸出格式。"),
+                        new Message("system", SYSTEM_PROMPT),
                         new Message("user", prompt)),
                 List.of(new Tool("browser_search")),
                 "required",

@@ -47,7 +47,8 @@ flowchart LR
     Application --> Sync[Data synchronization services]
     Sync --> Providers[FinMind / TWSE / FSC]
     Application --> AI[AI suggestion services]
-    AI --> Groq[Groq API]
+    AI --> Client["GroqClient · Spring AI / RestClient"]
+    Client --> Groq[Groq API]
 ```
 
 - **Controller**：定義股票、目標價、企業體質、收藏與驗證相關 HTTP API。<br>
@@ -84,7 +85,7 @@ After starting the service, see `/swagger-ui.html` for the complete API referenc
 
 ### Technology stack
 
-- Java 21、Spring Boot 4.1
+- Java 21、Spring Boot 4.1、Spring AI 2.0.3（選用的 AI 呼叫方式 / optional AI client）
 - Spring Web MVC、Spring Data JPA、Bean Validation
 - PostgreSQL、Flyway
 - Maven、JUnit、Testcontainers
@@ -124,6 +125,8 @@ The service runs at `http://localhost:8080` by default, with Swagger UI availabl
 
 - 資料庫密碼、FinMind token、Groq API key、Google OAuth client ID 與初始管理者 email 必須透過環境變數或 secret storage 注入；`.env.example` 只有示意值。<br>
   Database passwords, FinMind tokens, Groq API keys, the Google OAuth client ID, and the initial administrator email must be injected through environment variables or secret storage; `.env.example` contains placeholder values only.
+- `GroqClient` 統一處理候選模型切換。公開版預設使用 `RestClient`；設定 `GROQ_CLIENT=spring-ai` 並重啟即可改用 Spring AI。兩者都呼叫同一個 Groq API，沿用 `GROQ_API_KEY` 並要求 Groq 執行 Browser Search，不需 OpenAI 帳號。<br>
+  `GroqClient` manages model fallback for both clients. The public build defaults to `RestClient`; set `GROQ_CLIENT=spring-ai` and restart to use Spring AI. Both clients call the same Groq API, reuse `GROQ_API_KEY`, and request Groq Browser Search. No OpenAI account is needed.
 - Google 登入採伺服器端 session 與 HttpOnly cookie；自行公開部署前仍須建立自己的 Google OAuth client、設定正確 origin，並驗證 HTTPS、cookie、CSRF、CORS、權限停用及 rate-limit 行為。<br>
   Google sign-in uses server-side sessions and an HttpOnly cookie. Before any public deployment, create your own Google OAuth client, configure the correct origins, and verify HTTPS, cookie, CSRF, CORS, account-disablement, and rate-limit behavior.
 - 一般使用者受每日個人額度限制；ADMIN 略過個人額度，但 AI 仍受全站免費額度保護。<br>

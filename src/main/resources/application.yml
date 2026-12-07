@@ -41,6 +41,7 @@ external-data:
   gov-proxy-base-url:
 
 groq:
+  client: ${GROQ_CLIENT:rest}
   base-url: https://api.groq.com/openai/v1
   api-key: ${GROQ_API_KEY:}
   models:
